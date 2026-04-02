@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Usagi-Knot セッション記録リーダー</title>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@300;400;700&family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #2a1f2d;
+    --cream: #f7f3ee;
+    --lavender: #c5b8d4;
+    --purple-mid: #8b6fa8;
+    --purple-deep: #4a3060;
+    --sage: #9aab8e;
+    --border: #e0d5eb;
+    --orange: #c47a3a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Zen Kaku Gothic New', sans-serif;
+    background: var(--cream); color: var(--ink);
+    min-height: 100vh; padding: 24px 16px 48px;
+  }
+  body::before {
+    content: ''; position: fixed; inset: 0;
+    background:
+      radial-gradient(ellipse 80% 60% at 20% 10%, rgba(197,184,212,0.18) 0%, transparent 60%),
+      radial-gradient(ellipse 60% 80% at 85% 80%, rgba(154,171,142,0.12) 0%, transparent 55%);
+    pointer-events: none; z-index: 0;
+  }
+  .wrap { max-width: 800px; margin: 0 auto; position: relative; z-index: 1; }
+
+  header { text-align: center; margin-bottom: 24px; }
+  .brand { font-family: 'Cormorant Garamond', serif; font-size: 13px; letter-spacing: .22em; color: var(--purple-mid); font-style: italic; margin-bottom: 6px; }
+  h1 { font-size: 22px; font-weight: 700; color: var(--purple-deep); letter-spacing: .06em; }
+  .sub { font-size: 12px; color: #7a6a88; margin-top: 5px; }
+
+  .section-label { font-size: 12px; font-weight: 700; color: var(--purple-mid); letter-spacing: .12em; margin-bottom: 8px; margin-top: 16px; }
+
+  /* Mode toggle */
+  .mode-toggle { display: flex; gap: 0; margin-bottom: 4px; border: 1.5px solid var(--lavender); border-radius: 10px; overflow: hidden; }
+  .mode-btn {
+    flex: 1; padding: 10px 8px; font-size: 13px; font-family: inherit; font-weight: 700;
+    border: none; background: rgba(255,255,255,0.5); color: #7a6a88; cursor: pointer;
+    transition: all .15s; line-height: 1.3; text-align: center;
+  }
+  .mode-btn:not(:last-child) { border-right: 1.5px solid var(--lavender); }
+  .mode-btn.active { background: var(--purple-deep); color: #fff; }
+  .mode-btn .mode-sub { font-size: 10px; font-weight: 400; display: block; opacity: .8; margin-top: 2px; }
+
+  /* Karte type tabs (single mode) */
+  .karte-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  @media(max-width:480px) { .karte-tabs { grid-template-columns: 1fr; } }
+  .ktab {
+    border: 1.5px solid var(--lavender); border-radius: 10px;
+    padding: 10px 12px; font-size: 12px; font-family: inherit;
+    background: rgba(255,255,255,0.5); color: var(--ink); cursor: pointer;
+    transition: all .15s; text-align: left; line-height: 1.4;
+  }
+  .ktab .ktab-num { font-size: 10px; color: var(--purple-mid); display: block; margin-bottom: 2px; }
+  .ktab .ktab-name { font-weight: 700; }
+  .ktab:hover { border-color: var(--purple-mid); background: rgba(255,255,255,0.8); }
+  .ktab.active { background: var(--purple-deep); color: #fff; border-color: var(--purple-deep); }
+  .ktab.active .ktab-num { color: rgba(255,255,255,.7); }
+
+  /* Set mode combo selector */
+  .combo-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .combo-btn {
+    border: 1.5px solid var(--lavender); border-radius: 20px;
+    padding: 7px 16px; font-size: 12px; font-family: inherit; font-weight: 700;
+    background: rgba(255,255,255,0.5); color: var(--ink); cursor: pointer;
+    transition: all .15s;
+  }
+  .combo-btn:hover { border-color: var(--purple-mid); }
+  .combo-btn.active { background: var(--purple-deep); color: #fff; border-color: var(--purple-deep); }
+
+  /* Upload areas */
+  .upload-row { display: grid; gap: 12px; }
+  .upload-row.cols-2 { grid-template-columns: 1fr 1fr; }
+  .upload-row.cols-3 { grid-template-columns: 1fr 1fr 1fr; }
+  @media(max-width:520px) { .upload-row.cols-2, .upload-row.cols-3 { grid-template-columns: 1fr; } }
+
+  .upload-card {
+    border: 1.5px dashed var(--lavender); border-radius: 14px;
+    background: rgba(255,255,255,0.55); padding: 16px 12px;
+    text-align: center; cursor: pointer;
+    transition: border-color .2s, background .2s, transform .15s;
+    position: relative; overflow: hidden;
+  }
+  .upload-card:hover { border-color: var(--purple-mid); background: rgba(255,255,255,0.8); transform: translateY(-2px); }
+  .upload-card.has-image { border-style: solid; border-color: var(--sage); }
+  .upload-card input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+  .card-icon { font-size: 24px; margin-bottom: 5px; }
+  .card-type-badge { font-size: 10px; color: var(--purple-mid); font-weight: 700; letter-spacing: .06em; margin-bottom: 2px; }
+  .card-label { font-size: 12px; font-weight: 700; color: var(--purple-deep); margin-bottom: 2px; }
+  .card-hint { font-size: 10px; color: #9a8aaa; line-height: 1.4; }
+  .card-preview { margin-top: 7px; max-width: 100%; max-height: 90px; border-radius: 6px; object-fit: cover; display: none; border: 1px solid var(--border); }
+  .card-preview.show { display: block; margin: 7px auto 0; }
+  .card-filename { font-size: 10px; color: var(--sage); margin-top: 3px; display: none; }
+  .card-filename.show { display: block; }
+
+  /* Activity + memo */
+  .type-row { display: flex; flex-wrap: wrap; gap: 7px; }
+  .type-btn {
+    border: 1.5px solid var(--lavender); border-radius: 20px;
+    padding: 5px 13px; font-size: 12px; font-family: inherit;
+    background: rgba(255,255,255,0.5); color: var(--ink); cursor: pointer;
+    transition: all .15s;
+  }
+  .type-btn:hover { border-color: var(--purple-mid); }
+  .type-btn.active { background: var(--purple-deep); color: #fff; border-color: var(--purple-deep); }
+  textarea {
+    width: 100%; border: 1.5px solid var(--border); border-radius: 10px;
+    padding: 10px 12px; font-family: inherit; font-size: 13px;
+    background: rgba(255,255,255,0.7); color: var(--ink);
+    resize: vertical; min-height: 65px; outline: none;
+    transition: border-color .2s; line-height: 1.7;
+  }
+  textarea:focus { border-color: var(--purple-mid); }
+  textarea::placeholder { color: #b0a0bc; }
+
+  .run-btn {
+    width: 100%; margin-top: 18px;
+    background: linear-gradient(135deg, var(--purple-deep) 0%, var(--purple-mid) 100%);
+    color: #fff; border: none; border-radius: 12px; padding: 14px;
+    font-size: 15px; font-family: inherit; font-weight: 700; letter-spacing: .08em;
+    cursor: pointer; box-shadow: 0 4px 18px rgba(74,48,96,0.22);
+    transition: opacity .2s, transform .15s; margin-bottom: 22px;
+  }
+  .run-btn:hover { opacity: .9; transform: translateY(-1px); }
+  .run-btn:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+
+  .loading { text-align: center; padding: 24px; display: none; }
+  .loading.show { display: block; }
+  .spinner { width: 32px; height: 32px; border: 3px solid var(--lavender); border-top-color: var(--purple-deep); border-radius: 50%; animation: spin .8s linear infinite; margin: 0 auto 8px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-text { font-size: 13px; color: var(--purple-mid); }
+  .loading-step { font-size: 11px; color: #aaa; margin-top: 3px; }
+
+  .output-grid { display: none; gap: 11px; }
+  .output-grid.show { display: grid; }
+  .out-panel { background: rgba(255,255,255,0.7); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; box-shadow: 0 2px 10px rgba(74,48,96,0.07); }
+  .out-header { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: linear-gradient(to right, rgba(197,184,212,0.25), transparent); border-bottom: 1px solid var(--border); cursor: pointer; user-select: none; }
+  .out-title { font-size: 13px; font-weight: 700; color: var(--purple-deep); display: flex; align-items: center; gap: 6px; }
+  .out-actions { display: flex; gap: 6px; align-items: center; }
+  .copy-btn { font-size: 11px; padding: 4px 10px; border: 1px solid var(--lavender); border-radius: 12px; background: #fff; color: var(--purple-mid); cursor: pointer; font-family: inherit; font-weight: 700; transition: all .15s; white-space: nowrap; }
+  .copy-btn:hover { background: var(--purple-deep); color: #fff; border-color: var(--purple-deep); }
+  .copy-btn.copied { background: var(--sage); color: #fff; border-color: var(--sage); }
+  .toggle-arrow { font-size: 11px; color: var(--lavender); transition: transform .2s; }
+  .toggle-arrow.open { transform: rotate(180deg); }
+  .out-body { padding: 13px; display: none; }
+  .out-body.open { display: block; }
+  .out-body pre { font-family: 'Zen Kaku Gothic New', sans-serif; font-size: 13px; line-height: 1.85; white-space: pre-wrap; word-break: break-word; color: var(--ink); }
+
+  .error-msg { background: #fff0f5; border: 1px solid #f0b8cc; border-radius: 10px; padding: 11px 13px; font-size: 13px; color: #b84060; display: none; margin-bottom: 10px; }
+  .error-msg.show { display: block; }
+  .cowork-hint { margin-top: 14px; background: rgba(197,184,212,0.18); border-radius: 10px; padding: 11px 13px; font-size: 12px; color: #5a4a6a; line-height: 1.7; display: none; }
+  .cowork-hint.show { display: block; }
+  .cowork-hint strong { color: var(--purple-deep); }
+
+  .hidden { display: none !important; }
+  footer { text-align: center; margin-top: 32px; font-size: 11px; color: #b0a0c0; letter-spacing: .08em; }
+
+  /* API Key modal */
+  .modal-overlay {
+    position: fixed; inset: 0; z-index: 100;
+    background: rgba(42,31,45,0.7);
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px;
+  }
+  .modal-overlay.hidden { display: none; }
+  .modal-box {
+    background: var(--cream);
+    border-radius: 18px;
+    padding: 28px 24px;
+    max-width: 380px; width: 100%;
+    box-shadow: 0 8px 40px rgba(74,48,96,0.3);
+  }
+  .modal-logo { font-family: 'Cormorant Garamond', serif; font-size: 12px; letter-spacing: .2em; color: var(--purple-mid); font-style: italic; margin-bottom: 10px; }
+  .modal-title { font-size: 17px; font-weight: 700; color: var(--purple-deep); margin-bottom: 6px; }
+  .modal-desc { font-size: 12px; color: #7a6a88; line-height: 1.7; margin-bottom: 16px; }
+  .modal-desc a { color: var(--purple-mid); }
+  .modal-input {
+    width: 100%; border: 1.5px solid var(--border); border-radius: 10px;
+    padding: 10px 12px; font-family: inherit; font-size: 13px;
+    background: rgba(255,255,255,0.9); color: var(--ink);
+    outline: none; margin-bottom: 10px;
+    transition: border-color .2s;
+  }
+  .modal-input:focus { border-color: var(--purple-mid); }
+  .modal-save-row { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
+  .modal-save-row input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--purple-deep); cursor: pointer; }
+  .modal-save-row label { font-size: 12px; color: #7a6a88; cursor: pointer; }
+  .modal-btn {
+    width: 100%;
+    background: linear-gradient(135deg, var(--purple-deep) 0%, var(--purple-mid) 100%);
+    color: #fff; border: none; border-radius: 10px; padding: 12px;
+    font-size: 14px; font-family: inherit; font-weight: 700;
+    cursor: pointer; transition: opacity .2s;
+  }
+  .modal-btn:hover { opacity: .9; }
+  .modal-err { font-size: 12px; color: #b84060; margin-top: 8px; display: none; }
+  .modal-err.show { display: block; }
+  .apikey-display {
+    font-size: 11px; color: var(--sage); margin-top: 4px; margin-bottom: 12px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .apikey-change { font-size: 11px; color: var(--purple-mid); cursor: pointer; text-decoration: underline; background: none; border: none; font-family: inherit; padding: 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">Usagi-Knot ✦ うさぎのっと</div>
+    <h1>セッション記録リーダー</h1>
+    <div class="sub">カルテ・体験カードを読み取り、各種フォームに自動整形します</div>
+  </header>
+
+  <!-- Mode selector -->
+  <div class="section-label">▸ セッションの形式</div>
+  <div class="mode-toggle">
+    <button class="mode-btn active" data-mode="single" onclick="switchMode('single')">
+      単体
+      <span class="mode-sub">1種類のカルテ</span>
+    </button>
+    <button class="mode-btn" data-mode="set" onclick="switchMode('set')">
+      セット
+      <span class="mode-sub">レイキ＋アニコミ 2枚</span>
+    </button>
+  </div>
+
+  <!-- SINGLE MODE -->
+  <div id="singleMode">
+    <div class="section-label">▸ カルテの種類</div>
+    <div class="karte-tabs" id="karteTypeRow">
+      <button class="ktab active" data-val="reiki">
+        <span class="ktab-num">① アニマルレイキ用</span>
+        <span class="ktab-name">アニマルレイキ体験会カルテ</span>
+      </button>
+      <button class="ktab" data-val="anico-alive">
+        <span class="ktab-num">② アニコミ（生きている子）</span>
+        <span class="ktab-name">アニマルコミュニケーション質問シート</span>
+      </button>
+      <button class="ktab" data-val="anico-heaven">
+        <span class="ktab-num">③ アニコミ（お空組）</span>
+        <span class="ktab-name">アニマルコミュニケーション質問シート</span>
+      </button>
+      <button class="ktab" data-val="kyokai">
+        <span class="ktab-num">④ 協会カルテ</span>
+        <span class="ktab-name">アニマルレイキ体験会 カルテ＆領収書</span>
+      </button>
+    </div>
+    <div class="upload-row cols-2" style="margin-top:12px;">
+      <label class="upload-card" id="singleKarteCard">
+        <input type="file" accept="image/*" id="singleKarteInput">
+        <div class="card-icon">📋</div>
+        <div class="card-label">カルテ</div>
+        <div class="card-hint">施術者（Mikiko）記入</div>
+        <img class="card-preview" id="singleKartePreview">
+        <div class="card-filename" id="singleKarteFilename"></div>
+      </label>
+      <label class="upload-card" id="singleTaikenCard">
+        <input type="file" accept="image/*" id="singleTaikenInput">
+        <div class="card-icon">💌</div>
+        <div class="card-label">体験カード</div>
+        <div class="card-hint">お客様記入・感想コメントなど</div>
+        <img class="card-preview" id="singleTaikenPreview">
+        <div class="card-filename" id="singleTaikenFilename"></div>
+      </label>
+    </div>
+  </div>
+
+  <!-- SET MODE -->
+  <div id="setMode" class="hidden">
+    <div class="section-label">▸ セットの組み合わせ</div>
+    <div class="combo-row" id="comboRow">
+      <button class="combo-btn active" data-val="reiki+anico-alive">レイキ ＋ アニコミ（生きている子）</button>
+      <button class="combo-btn" data-val="reiki+anico-heaven">レイキ ＋ アニコミ（お空組）</button>
+    </div>
+    <div class="upload-row cols-3" style="margin-top:12px;" id="setUploadRow">
+      <label class="upload-card" id="setReikiCard">
+        <input type="file" accept="image/*" id="setReikiInput">
+        <div class="card-icon">📋</div>
+        <div class="card-type-badge">アニマルレイキ</div>
+        <div class="card-label">レイキ カルテ</div>
+        <div class="card-hint">施術箇所・ひびき・レベルなど</div>
+        <img class="card-preview" id="setReikiPreview">
+        <div class="card-filename" id="setReikiFilename"></div>
+      </label>
+      <label class="upload-card" id="setAnicoCard">
+        <input type="file" accept="image/*" id="setAnicoInput">
+        <div class="card-icon">💬</div>
+        <div class="card-type-badge" id="setAnicoBadge">アニコミ（生きている子）</div>
+        <div class="card-label">アニコミ 質問シート</div>
+        <div class="card-hint">聞きたいこと・繋がりの様子など</div>
+        <img class="card-preview" id="setAnicoPreview">
+        <div class="card-filename" id="setAnicoFilename"></div>
+      </label>
+      <label class="upload-card" id="setTaikenCard">
+        <input type="file" accept="image/*" id="setTaikenInput">
+        <div class="card-icon">💌</div>
+        <div class="card-type-badge">体験カード</div>
+        <div class="card-label">お客様感想カード</div>
+        <div class="card-hint">お客様記入・感想コメントなど</div>
+        <img class="card-preview" id="setTaikenPreview">
+        <div class="card-filename" id="setTaikenFilename"></div>
+      </label>
+    </div>
+  </div>
+
+  <!-- Common: Activity type + memo -->
+  <div class="section-label">▸ 活動の種別</div>
+  <div class="type-row" id="typeRow">
+    <button class="type-btn active" data-val="マルシェ出店">マルシェ出店</button>
+    <button class="type-btn" data-val="個人セッション">個人セッション</button>
+    <button class="type-btn" data-val="練習会参加">練習会参加</button>
+    <button class="type-btn" data-val="協会イベント">協会イベント</button>
+    <button class="type-btn" data-val="その他">その他</button>
+  </div>
+
+  <div style="margin-top:10px;">
+    <div class="section-label">▸ 補足メモ（任意）</div>
+    <textarea id="memoInput" placeholder="イベント名、場所、気づいたことなど"></textarea>
+  </div>
+
+  <button class="run-btn" id="runBtn" onclick="runAll()">✦ カルテを読み取って整形する</button>
+
+  <div class="loading" id="loading">
+    <div class="spinner"></div>
+    <div class="loading-text">画像を読み取り中…少しお待ちください</div>
+    <div class="loading-step" id="loadingStep"></div>
+  </div>
+
+  <div class="error-msg" id="errorMsg"></div>
+
+  <div class="output-grid" id="outputGrid">
+    <div class="out-panel">
+      <div class="out-header" onclick="togglePanel('panel-taiken')">
+        <div class="out-title"><span>💌</span>体験カード テキスト起こし</div>
+        <div class="out-actions">
+          <button class="copy-btn" onclick="copyText('taiken',event)">コピー</button>
+          <span class="toggle-arrow open" id="arrow-panel-taiken">▼</span>
+        </div>
+      </div>
+      <div class="out-body open" id="panel-taiken"><pre id="text-taiken"></pre></div>
+    </div>
+    <div class="out-panel">
+      <div class="out-header" onclick="togglePanel('panel-bimbo')">
+        <div class="out-title"><span>📝</span>備忘録・実践報告フォーム</div>
+        <div class="out-actions">
+          <button class="copy-btn" onclick="copyText('bimbo',event)">コピー</button>
+          <span class="toggle-arrow open" id="arrow-panel-bimbo">▼</span>
+        </div>
+      </div>
+      <div class="out-body open" id="panel-bimbo"><pre id="text-bimbo"></pre></div>
+    </div>
+    <div class="out-panel">
+      <div class="out-header" onclick="togglePanel('panel-stories')">
+        <div class="out-title"><span>📸</span>Instagramストーリーズ用</div>
+        <div class="out-actions">
+          <button class="copy-btn" onclick="copyText('stories',event)">コピー</button>
+          <span class="toggle-arrow open" id="arrow-panel-stories">▼</span>
+        </div>
+      </div>
+      <div class="out-body open" id="panel-stories"><pre id="text-stories"></pre></div>
+    </div>
+    <div class="out-panel">
+      <div class="out-header" onclick="togglePanel('panel-monthly')">
+        <div class="out-title"><span>🌙</span>月次感想投稿（フィード用）</div>
+        <div class="out-actions">
+          <button class="copy-btn" onclick="copyText('monthly',event)">コピー</button>
+          <span class="toggle-arrow open" id="arrow-panel-monthly">▼</span>
+        </div>
+      </div>
+      <div class="out-body open" id="panel-monthly"><pre id="text-monthly"></pre></div>
+    </div>
+  </div>
+
+  <div class="cowork-hint" id="coworkHint">
+    <strong>💡 Coworkへの貼り付け方</strong><br>
+    各パネルの「コピー」ボタンでテキストをコピーし、Coworkの該当フォームに貼り付けてください。「要確認」の項目は手動で補完してから提出してください。
+  </div>
+
+  <footer>Usagi-Knot Animal Reiki ✦ セッション記録ツール</footer>
+</div>
+
+<!-- API Key Modal -->
+<div class="modal-overlay" id="apiModal">
+  <div class="modal-box">
+    <div class="modal-logo">Usagi-Knot ✦ うさぎのっと</div>
+    <div class="modal-title">APIキーを入力してください</div>
+    <div class="modal-desc">
+      Anthropic APIキーが必要です。<br>
+      <a href="https://console.anthropic.com/settings/keys" target="_blank">console.anthropic.com</a> で取得できます。<br>
+      キーは「sk-ant-...」で始まる文字列です。
+    </div>
+    <input class="modal-input" type="password" id="apiKeyInput" placeholder="sk-ant-api03-..." autocomplete="off">
+    <div class="modal-save-row">
+      <input type="checkbox" id="saveKeyCheck" checked>
+      <label for="saveKeyCheck">このデバイスに保存する（次回から不要）</label>
+    </div>
+    <button class="modal-btn" onclick="saveApiKey()">✦ 保存して始める</button>
+    <div class="modal-err" id="modalErr">sk-ant- で始まるAPIキーを入力してください</div>
+  </div>
+</div>
+
+<script>
+  // ===== API KEY MANAGEMENT =====
+  let ANTHROPIC_API_KEY = '';
+
+  function loadApiKey() {
+    const saved = localStorage.getItem('usagi_knot_api_key');
+    if (saved) {
+      ANTHROPIC_API_KEY = saved;
+      document.getElementById('apiModal').classList.add('hidden');
+    }
+  }
+
+  function saveApiKey() {
+    const val = document.getElementById('apiKeyInput').value.trim();
+    if (!val.startsWith('sk-ant-')) {
+      document.getElementById('modalErr').classList.add('show');
+      return;
+    }
+    ANTHROPIC_API_KEY = val;
+    if (document.getElementById('saveKeyCheck').checked) {
+      localStorage.setItem('usagi_knot_api_key', val);
+    }
+    document.getElementById('apiModal').classList.add('hidden');
+  }
+
+  function changeApiKey() {
+    ANTHROPIC_API_KEY = '';
+    localStorage.removeItem('usagi_knot_api_key');
+    document.getElementById('apiKeyInput').value = '';
+    document.getElementById('modalErr').classList.remove('show');
+    document.getElementById('apiModal').classList.remove('hidden');
+  }
+
+  // Load on startup
+  loadApiKey();
+
+  // ===== STATE =====
+  let mode = 'single';
+  let selectedKarteType = 'reiki';
+  let selectedCombo = 'reiki+anico-alive';
+  let selectedType = 'マルシェ出店';
+
+  // Image data
+  const images = {
+    singleKarte: null, singleTaiken: null,
+    setReiki: null, setAnico: null, setTaiken: null
+  };
+
+  // Mode switch
+  function switchMode(m) {
+    mode = m;
+    document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
+    document.getElementById('singleMode').classList.toggle('hidden', m !== 'single');
+    document.getElementById('setMode').classList.toggle('hidden', m !== 'set');
+  }
+
+  // Karte type tabs
+  document.getElementById('karteTypeRow').addEventListener('click', e => {
+    const btn = e.target.closest('.ktab');
+    if (!btn) return;
+    document.querySelectorAll('.ktab').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    selectedKarteType = btn.dataset.val;
+  });
+
+  // Combo selector
+  document.getElementById('comboRow').addEventListener('click', e => {
+    const btn = e.target.closest('.combo-btn');
+    if (!btn) return;
+    document.querySelectorAll('.combo-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    selectedCombo = btn.dataset.val;
+    // Update anico badge label
+    const isHeaven = selectedCombo.includes('heaven');
+    document.getElementById('setAnicoBadge').textContent = isHeaven ? 'アニコミ（お空組）' : 'アニコミ（生きている子）';
+  });
+
+  // Activity type
+  document.getElementById('typeRow').addEventListener('click', e => {
+    if (!e.target.classList.contains('type-btn')) return;
+    document.querySelectorAll('#typeRow .type-btn').forEach(b => b.classList.remove('active'));
+    e.target.classList.add('active');
+    selectedType = e.target.dataset.val;
+  });
+
+  // File upload helper
+  const imageMeta = {}; // stores { b64, mediaType } per key
+  function setupUpload(inputId, previewId, filenameId, cardId, key) {
+    document.getElementById(inputId).addEventListener('change', function(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const dataUrl = ev.target.result;
+        const mediaType = file.type || 'image/jpeg';
+        images[key] = dataUrl.split(',')[1];
+        imageMeta[key] = mediaType;
+        const preview = document.getElementById(previewId);
+        preview.src = ev.target.result; preview.classList.add('show');
+        const fn = document.getElementById(filenameId);
+        fn.textContent = '✓ ' + file.name; fn.classList.add('show');
+        document.getElementById(cardId).classList.add('has-image');
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  setupUpload('singleKarteInput','singleKartePreview','singleKarteFilename','singleKarteCard','singleKarte');
+  setupUpload('singleTaikenInput','singleTaikenPreview','singleTaikenFilename','singleTaikenCard','singleTaiken');
+  setupUpload('setReikiInput','setReikiPreview','setReikiFilename','setReikiCard','setReiki');
+  setupUpload('setAnicoInput','setAnicoPreview','setAnicoFilename','setAnicoCard','setAnico');
+  setupUpload('setTaikenInput','setTaikenPreview','setTaikenFilename','setTaikenCard','setTaiken');
+
+  function togglePanel(id) {
+    document.getElementById(id).classList.toggle('open');
+    document.getElementById('arrow-'+id).classList.toggle('open');
+  }
+
+  async function copyText(key, e) {
+    e.stopPropagation();
+    const btn = e.target;
+    try {
+      await navigator.clipboard.writeText(document.getElementById('text-'+key).textContent);
+      btn.textContent = '✓ コピー済'; btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = 'コピー'; btn.classList.remove('copied'); }, 2000);
+    } catch { btn.textContent = '失敗'; }
+  }
+
+  function setStep(msg) { document.getElementById('loadingStep').textContent = msg; }
+  function showError(msg) {
+    const el = document.getElementById('errorMsg');
+    el.textContent = msg; el.classList.add('show');
+  }
+
+  // ===== PROMPTS =====
+  const KARTE_PROMPTS = {
+    reiki: `あなたはアニマルレイキヒーラーのセッション記録を読み取るアシスタントです。
+これは「アニマルレイキ体験会カルテ」です。以下の項目をすべて読み取ってください。
+
+【お客様記入欄】
+- 日付・イベント名・No.
+- 飼い主さんのお名前（ふりがな）／連絡先
+- ペット名・種類・年齢・体重・性別・避妊去勢
+- 気になるところ（図にマークされた部位）
+- お悩み・癒してあげたいところ
+- 体験しようと思ったきっかけ（選択項目）
+
+【施術者記入欄】
+- 担当者名・実践報告済チェック
+- 施術箇所
+- ひびき（冷/熱/ビリビリ/痛み）
+- レベル：施術前→施術後
+- その他気づいたこと
+
+読み取れない箇所は「不明」と記載してください。`,
+
+    'anico-alive': `あなたはアニマルコミュニケーターのセッション記録を読み取るアシスタントです。
+これは「アニマルコミュニケーション質問シート（生きている子用）」です。
+
+【お客様記入欄】
+- 日付・イベント名・No.
+- 飼い主さんのお名前（ふりがな）／連絡先
+- ペット名・種類・年齢・性別
+- 飼い主さまの呼び方（ママ・お母さん等）
+- 聞きたいこと（丸がついた番号＋メモ書き）
+  1.身体の気になるところ 2.イベント会場の感想 3.おうちの好きな場所 4.飼い主の見え方
+  5.最近嬉しかったこと 6.よくする行動の理由 7.ごはん・おやつの満足度
+  8.他動物との関係 9.お留守番の感想 10.飼い主への一番のメッセージ
+- その他（自由記述）
+
+【施術者記入欄】
+- 担当者名
+- 繋がったときの様子
+- 受け取った印象
+- その他気づいたこと
+
+読み取れない箇所は「不明」と記載してください。`,
+
+    'anico-heaven': `あなたはアニマルコミュニケーターのセッション記録を読み取るアシスタントです。
+これは「アニマルコミュニケーション質問シート（お空組用）」です。
+
+【お客様記入欄】
+- 日付・イベント名・No.
+- 飼い主さんのお名前（ふりがな）／連絡先
+- ペット名・種類・享年・性別
+- 飼い主さまの呼び方
+- 聞きたいこと（丸がついた番号＋メモ書き）
+  1.今どんな場所にいるか 2.生前一番幸せだった瞬間 3.最初に伝えたいメッセージ
+  4.最期の痛み苦しみは今どうなっているか 5.最期のときの気持ち
+  6.今おうちをどう見ているか 7.飼い主の後悔についてどう思うか
+  8.今の姿（年齢・雰囲気・イメージ） 9.飼い主への一番のメッセージ 10.これからそばにいてくれる形
+- その他
+
+【施術者記入欄】
+- 担当者名・実践報告済チェック
+- 繋がったときの様子
+- 受け取った印象
+- その他気づいたこと
+
+読み取れない箇所は「不明」と記載してください。`,
+
+    kyokai: `あなたはアニマルレイキヒーラーのセッション記録を読み取るアシスタントです。
+これは「アニマルレイキ体験会 カルテ＆領収書（協会様式）」です。
+
+【お客様記入欄】
+- イベント名・日付・時間（開始〜終了）・No.
+- 飼い主さんのお名前・ふりがな・メールアドレス
+- ペット名・種類・年齢（歳・ヶ月）・体重・性別・避妊去勢
+- 気になるところ（図にマークされた部位）
+- お悩み（自由記述）
+- きっかけ（チェック項目）
+
+【施術者記入欄】
+- 担当者名
+- 施術箇所
+- ひびき（なし/熱い/ビリビリ/痛み）
+- 施術前レベル（1〜5）→ 施術後レベル（1〜5）
+- その他気づいたこと
+
+読み取れない箇所は「不明」と記載してください。`
+  };
+
+  const TAIKEN_PROMPT = `以下の体験カードの写真を読み取ってください。
+
+【読み取り項目】
+動物：（名前・種類）
+コメント：（お客様記入の原文のまま）
+日付：（わかれば）
+
+読み取れない部分は「不明」と記入してください。`;
+
+  function buildFormPrompt(readings, activityType, extraMemo) {
+    const { karteText, karteType, karteText2, karteType2, taikenText } = readings;
+
+    const typeNames = {
+      'reiki': 'アニマルレイキ',
+      'anico-alive': 'アニマルコミュニケーション（生きている子）',
+      'anico-heaven': 'アニマルコミュニケーション（お空組）',
+      'kyokai': 'アニマルレイキ（協会カルテ）'
+    };
+
+    let karteSection = '';
+    if (karteText2) {
+      karteSection = `【カルテ①：${typeNames[karteType]}の読み取り結果】
+${karteText}
+
+【カルテ②：${typeNames[karteType2]}の読み取り結果】
+${karteText2}`;
+    } else {
+      karteSection = `【カルテ読み取り結果（${typeNames[karteType]}）】
+${karteText}`;
+    }
+
+    const serviceName = karteText2
+      ? `${typeNames[karteType]} ＋ ${typeNames[karteType2]}`
+      : typeNames[karteType];
+
+    return `あなたはアニマルレイキヒーラー・アニマルコミュニケーター「うさぎのっと（Usagi-Knot）」のアシスタントです。
+
+【セッション種別】${serviceName}
+【活動種別】${activityType}
+
+${karteSection}
+
+【体験カード読み取り結果】
+${taikenText}
+
+${extraMemo ? `【補足メモ】\n${extraMemo}\n` : ''}
+
+注意事項：
+- 医療効果を謳わない（「癒し」「安心モード」「リラックス」等を使用）
+- メモが不足の項目は「要確認」と記載
+- セット（レイキ＋アニコミ）の場合は両方の内容を統合して記述
+
+---
+以下の3セクションを順番通りに出力してください：
+
+===備忘録・実践報告===
+【活動の種別】
+${activityType}
+
+【セッション種別】
+${serviceName}
+
+【活動内容】
+
+【セッション実施内容】
+${karteText2 ? '（レイキとアニコミ両方の内容を記述）' : ''}
+
+【動物・飼い主の反応】
+
+【気づき・学び】
+
+【次回への課題・メモ】
+
+===Instagramストーリーズ===
+イベント後のストーリーズ投稿文を作成してください。
+- お客様への感謝・動物の様子・ほっこりエピソード
+- ${serviceName}の魅力
+- 絵文字あり・テンポよく・2〜4スライド分の短文
+
+===月次感想投稿===
+「お客様ご感想」シリーズのInstagramフィード投稿文を作成してください。
+- 体験カードのコメントを自然な形で紹介
+- ${serviceName}の説明を添える
+- ハッシュタグ10個程度・温かみのある丁寧な文体
+`;
+  }
+
+  function parseSections(text) {
+    const b = text.match(/===備忘録・実践報告===([\s\S]*?)(?:===|$)/);
+    const s = text.match(/===Instagramストーリーズ===([\s\S]*?)(?:===|$)/);
+    const m = text.match(/===月次感想投稿===([\s\S]*?)(?:===|$)/);
+    return {
+      bimbo:   b ? b[1].trim() : text,
+      stories: s ? s[1].trim() : '',
+      monthly: m ? m[1].trim() : ''
+    };
+  }
+
+  async function callClaudeImg(prompt, b64, mediaType) {
+    const mt = mediaType || 'image/jpeg';
+    // Normalize media type - only these 4 are accepted by the API
+    const allowed = ['image/jpeg','image/png','image/gif','image/webp'];
+    const safeMt = allowed.includes(mt) ? mt : 'image/jpeg';
+    const body = {
+      model: 'claude-sonnet-4-20250514', max_tokens: 1000,
+      messages: [{ role: 'user', content: [
+        { type: 'image', source: { type: 'base64', media_type: safeMt, data: b64 } },
+        { type: 'text', text: prompt }
+      ]}]
+    };
+    let resText = '';
+    try {
+      const res = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST', headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': ANTHROPIC_API_KEY,
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-allow-browser': 'true'
+        },
+        body: JSON.stringify(body)
+      });
+      resText = await res.text();
+      if (!res.ok) throw new Error(`API ${res.status}: ${resText}`);
+      const data = JSON.parse(resText);
+      if (!data.content || !Array.isArray(data.content)) throw new Error('No content in response: ' + resText);
+      return data.content.map(b => b.text || '').join('');
+    } catch(e) {
+      throw new Error(e.message + (resText && !e.message.includes(resText) ? ' | raw: ' + resText.slice(0,200) : ''));
+    }
+  }
+
+  async function callClaudeText(prompt) {
+    let resText = '';
+    try {
+      const res = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST', headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': ANTHROPIC_API_KEY,
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-allow-browser': 'true'
+        },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-20250514', max_tokens: 1000,
+          messages: [{ role: 'user', content: prompt }]
+        })
+      });
+      resText = await res.text();
+      if (!res.ok) throw new Error(`API ${res.status}: ${resText}`);
+      const data = JSON.parse(resText);
+      if (!data.content || !Array.isArray(data.content)) throw new Error('No content in response: ' + resText);
+      return data.content.map(b => b.text || '').join('');
+    } catch(e) {
+      throw new Error(e.message + (resText && !e.message.includes(resText) ? ' | raw: ' + resText.slice(0,200) : ''));
+    }
+  }
+
+  async function runAll() {
+    if (!ANTHROPIC_API_KEY) {
+      document.getElementById('apiModal').classList.remove('hidden');
+      return;
+    }
+    document.getElementById('errorMsg').classList.remove('show');
+    document.getElementById('outputGrid').classList.remove('show');
+    document.getElementById('coworkHint').classList.remove('show');
+
+    // Validate
+    if (mode === 'single' && !images.singleKarte && !images.singleTaiken) {
+      showError('カルテまたは体験カードの画像をアップロードしてください。'); return;
+    }
+    if (mode === 'set' && !images.setReiki && !images.setAnico) {
+      showError('セットモードではレイキカルテまたはアニコミ質問シートをアップロードしてください。'); return;
+    }
+
+    document.getElementById('loading').classList.add('show');
+    document.getElementById('runBtn').disabled = true;
+
+    try {
+      const memo = document.getElementById('memoInput').value.trim();
+      const readings = {};
+
+      if (mode === 'single') {
+        if (images.singleKarte) {
+          setStep('① カルテを読み取っています…');
+          readings.karteText = await callClaudeImg(KARTE_PROMPTS[selectedKarteType], images.singleKarte, imageMeta.singleKarte);
+        } else {
+          readings.karteText = '（カルテ画像なし）';
+        }
+        readings.karteType = selectedKarteType;
+        readings.karteText2 = null;
+        readings.karteType2 = null;
+
+        if (images.singleTaiken) {
+          setStep('② 体験カードを読み取っています…');
+          readings.taikenText = await callClaudeImg(TAIKEN_PROMPT, images.singleTaiken, imageMeta.singleTaiken);
+        } else {
+          readings.taikenText = '（体験カード画像なし）';
+        }
+
+      } else {
+        // Set mode
+        const comboParts = selectedCombo.split('+'); // ['reiki', 'anico-alive'] etc
+        const anicoType = comboParts[1]; // 'anico-alive' or 'anico-heaven'
+
+        if (images.setReiki) {
+          setStep('① レイキカルテを読み取っています…');
+          readings.karteText = await callClaudeImg(KARTE_PROMPTS['reiki'], images.setReiki, imageMeta.setReiki);
+        } else {
+          readings.karteText = '（レイキカルテ画像なし）';
+        }
+        readings.karteType = 'reiki';
+
+        if (images.setAnico) {
+          setStep('② アニコミ質問シートを読み取っています…');
+          readings.karteText2 = await callClaudeImg(KARTE_PROMPTS[anicoType], images.setAnico, imageMeta.setAnico);
+        } else {
+          readings.karteText2 = '（アニコミ質問シート画像なし）';
+        }
+        readings.karteType2 = anicoType;
+
+        if (images.setTaiken) {
+          setStep('③ 体験カードを読み取っています…');
+          readings.taikenText = await callClaudeImg(TAIKEN_PROMPT, images.setTaiken, imageMeta.setTaiken);
+        } else {
+          readings.taikenText = '（体験カード画像なし）';
+        }
+      }
+
+      setStep(mode === 'set' ? '④ フォームを整形しています…' : '③ フォームを整形しています…');
+      const forms = await callClaudeText(buildFormPrompt(readings, selectedType, memo));
+      const sections = parseSections(forms);
+
+      document.getElementById('text-taiken').textContent = readings.taikenText;
+      document.getElementById('text-bimbo').textContent = sections.bimbo || '（生成できませんでした）';
+      document.getElementById('text-stories').textContent = sections.stories || '（生成できませんでした）';
+      document.getElementById('text-monthly').textContent = sections.monthly || '（生成できませんでした）';
+
+      document.getElementById('outputGrid').classList.add('show');
+      document.getElementById('coworkHint').classList.add('show');
+
+    } catch(err) {
+      showError('エラーが発生しました: ' + err.message);
+    } finally {
+      document.getElementById('loading').classList.remove('show');
+      document.getElementById('runBtn').disabled = false;
+    }
+  }
+</script>
+</body>
+</html>
