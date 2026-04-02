@@ -400,7 +400,7 @@
       <input type="checkbox" id="saveKeyCheck" checked>
       <label for="saveKeyCheck">このデバイスに保存する（次回から不要）</label>
     </div>
-    <button class="modal-btn" onclick="saveApiKey()">✦ 保存して始める</button>
+    <button class="modal-btn" type="button" id="saveApiKeyBtn">✦ 保存して始める</button>
     <div class="modal-err" id="modalErr">sk-ant- で始まるAPIキーを入力してください</div>
   </div>
 </div>
@@ -440,6 +440,12 @@
 
   // Load on startup
   loadApiKey();
+
+  // Modal button and Enter key
+  document.getElementById('saveApiKeyBtn').addEventListener('click', saveApiKey);
+  document.getElementById('apiKeyInput').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') saveApiKey();
+  });
 
   // ===== STATE =====
   let mode = 'single';
